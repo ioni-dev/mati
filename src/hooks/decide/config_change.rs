@@ -34,6 +34,17 @@ impl ConfigViolation {
     }
 }
 
+/// The prefix `mati init` writes on hook commands. Claude Code runs hooks from
+/// the agent's current directory, so a bare `.claude/hooks/...` stops resolving
+/// after a `cd`; the fallback keeps the old behaviour when the variable is unset.
+pub const PROJECT_DIR_PREFIX: &str = "\"${CLAUDE_PROJECT_DIR:-.}\"/";
+
+/// The script a hook command runs. Installs from 0.2.0 and earlier wrote it
+/// without [`PROJECT_DIR_PREFIX`]; both spellings name the same hook.
+pub fn hook_script(command: &str) -> &str {
+    command.strip_prefix(PROJECT_DIR_PREFIX).unwrap_or(command)
+}
+
 /// Check every command hook that mati's scaffold registers in project
 /// `settings.json`. User hooks can remain alongside these entries.
 pub fn project_violations(actual: &Value, expected: &Value) -> Vec<ConfigViolation> {
@@ -79,7 +90,7 @@ pub fn project_violations(actual: &Value, expected: &Value) -> Vec<ConfigViolati
                 // are dotfile paths, so joining with `.` produced
                 // `hooks.PreToolUse..claude/hooks/pre-read.sh` in a hash-chained
                 // audit record that mati-cloud reads.
-                let setting = format!("hooks.{event_name}[{expected_command}]");
+                let setting = format!("hooks.{event_name}[{}]", hook_script(expected_command));
                 let expected_type = expected_hook
                     .get("type")
                     .and_then(Value::as_str)
@@ -95,7 +106,8 @@ pub fn project_violations(actual: &Value, expected: &Value) -> Vec<ConfigViolati
 
                 let actual_hook = matching_entries.iter().flat_map(hooks_of).find(|hook| {
                     hook.get("type").and_then(Value::as_str) == Some(expected_type)
-                        && hook.get("command").and_then(Value::as_str) == Some(expected_command)
+                        && hook.get("command").and_then(Value::as_str).map(hook_script)
+                            == Some(hook_script(expected_command))
                 });
 
                 let Some(actual_hook) = actual_hook else {
@@ -313,6 +325,29 @@ fn value_label(value: &Value) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// Installs from 0.2.0 and earlier wrote bare relative commands. An upgrade
+    /// that has not re-run `mati hooks` is not tamper.
+    #[test]
+    fn relative_command_from_an_older_install_is_not_a_violation() {
+        let expected = json!({
+            "hooks": {
+                "PreToolUse": [{
+                    "matcher": "Bash",
+                    "hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/pre-bash.sh", "timeout": 4}]
+                }]
+            }
+        });
+        let actual = json!({
+            "hooks": {
+                "PreToolUse": [{
+                    "matcher": "Bash",
+                    "hooks": [{"type": "command", "command": ".claude/hooks/pre-bash.sh", "timeout": 4}]
+                }]
+            }
+        });
+        assert_eq!(project_violations(&actual, &expected), vec![]);
+    }
 
     /// A user's own hook sitting beside mati's under the same matcher must not
     /// read as mati's entry being repointed. Taking only the first matching

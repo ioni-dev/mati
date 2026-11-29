@@ -18,6 +18,7 @@ fn verdict(content: ContentOutcome, block: bool, satisfied: bool) -> PolicyVerdi
     PolicyVerdict {
         key: "policy:content".into(),
         rule: "content rule".into(),
+        reason: String::new(),
         requires_key: String::new(),
         block,
         satisfied,
@@ -32,6 +33,7 @@ fn require_verdict(require_content: ContentOutcome) -> PolicyVerdict {
     PolicyVerdict {
         key: "policy:require".into(),
         rule: "require rule".into(),
+        reason: String::new(),
         requires_key: String::new(),
         block: false,
         satisfied: false,
@@ -240,6 +242,7 @@ fn deny_if_takes_precedence_over_require() {
     let both = PolicyVerdict {
         key: "policy:both".into(),
         rule: "both".into(),
+        reason: String::new(),
         requires_key: String::new(),
         block: true,
         satisfied: false,

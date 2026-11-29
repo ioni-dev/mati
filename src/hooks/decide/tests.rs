@@ -394,6 +394,49 @@ fn make_gotcha(confirmed: bool, confidence: f32, quality: f32) -> serde_json::Va
     })
 }
 
+/// The deny is the one message an agent is sure to see. Carrying the rule
+/// there means it learns what the gate protects even when it cannot run the
+/// lookup the message asks for.
+#[test]
+fn gotcha_deny_carries_the_rule_and_its_reason() {
+    let mut gotcha = make_gotcha(true, 0.9, 0.7);
+    gotcha["payload"]["reason"] = json!("Callers in billing rely on the panic.");
+    let input = EnforcementInput {
+        rel_path: "src/main.rs".into(),
+        file_record: Some(make_file_record(0.8, 0.5, 0.1, "fresh", &["gotcha:g"])),
+        gotcha_records: HashMap::from([("gotcha:g".to_string(), gotcha)]),
+        already_consulted: false,
+        file_exists: None,
+    };
+    let Decision::Deny { reason, .. } = evaluate(&input).decision else {
+        panic!("confirmed gotcha must deny");
+    };
+    assert!(reason.contains("mem_get(\"file:src/main.rs\")"), "{reason}");
+    assert!(reason.contains("Do not use unwrap here"), "{reason}");
+    assert!(
+        reason.contains("Callers in billing rely on the panic."),
+        "{reason}"
+    );
+}
+
+#[test]
+fn gotcha_deny_does_not_repeat_a_reason_the_rule_already_states() {
+    let mut gotcha = make_gotcha(true, 0.9, 0.7);
+    gotcha["value"] = json!("Keep a() pure. because Callers cache it.");
+    gotcha["payload"]["reason"] = json!("Callers cache it.");
+    let input = EnforcementInput {
+        rel_path: "src/a.rs".into(),
+        file_record: Some(make_file_record(0.8, 0.5, 0.1, "fresh", &["gotcha:g"])),
+        gotcha_records: HashMap::from([("gotcha:g".to_string(), gotcha)]),
+        already_consulted: false,
+        file_exists: None,
+    };
+    let Decision::Deny { reason, .. } = evaluate(&input).decision else {
+        panic!("confirmed gotcha must deny");
+    };
+    assert_eq!(reason.matches("Callers cache it.").count(), 1, "{reason}");
+}
+
 #[test]
 fn eval_no_record() {
     let input = EnforcementInput {
@@ -1540,11 +1583,27 @@ fn policy(block: bool, satisfied: bool, rule: &str) -> PolicyVerdict {
         content: crate::store::ContentOutcome::None,
         require_content: crate::store::ContentOutcome::None,
         rule: rule.into(),
+        reason: String::new(),
         requires_key: "schema:orders".into(),
         block,
         satisfied,
         stage: crate::store::PolicyStage::Enforce,
     }
+}
+
+#[test]
+fn policy_deny_carries_the_rule_and_its_reason() {
+    let mut verdict = policy(true, false, "Consult schema:orders before querying prod.");
+    verdict.reason = "Two columns were renamed in the last migration.".into();
+    let Decision::Deny { reason, .. } = evaluate_policy_verdicts(&[verdict], true).decision else {
+        panic!("unsatisfied block must deny");
+    };
+    assert!(reason.contains("mem_get(\"schema:orders\")"), "{reason}");
+    assert!(
+        reason.contains("Consult schema:orders before querying prod."),
+        "{reason}"
+    );
+    assert!(reason.contains("Two columns were renamed"), "{reason}");
 }
 
 #[test]
@@ -1757,6 +1816,7 @@ fn multi_policy_deny_only_records_the_blocking_policy() {
             content: crate::store::ContentOutcome::None,
             require_content: crate::store::ContentOutcome::None,
             rule: "A was consulted.".into(),
+            reason: String::new(),
             requires_key: "schema:a".into(),
             block: true,
             satisfied: true,
@@ -1767,6 +1827,7 @@ fn multi_policy_deny_only_records_the_blocking_policy() {
             content: crate::store::ContentOutcome::None,
             require_content: crate::store::ContentOutcome::None,
             rule: "Steer this action.".into(),
+            reason: String::new(),
             requires_key: "schema:s".into(),
             block: false,
             satisfied: true,
@@ -1777,6 +1838,7 @@ fn multi_policy_deny_only_records_the_blocking_policy() {
             content: crate::store::ContentOutcome::None,
             require_content: crate::store::ContentOutcome::None,
             rule: "B must be consulted.".into(),
+            reason: String::new(),
             requires_key: "schema:b".into(),
             block: true,
             satisfied: false,

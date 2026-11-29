@@ -22,7 +22,9 @@ pub use classification::{
     classify_command, is_known_action_tool, is_schema_introspection, restores_read_floor,
     KNOWN_ACTION_TOOLS,
 };
-pub use config_change::{local_violations, project_violations, ConfigViolation, ExpectedFloor};
+pub use config_change::{
+    hook_script, local_violations, project_violations, ConfigViolation, ExpectedFloor,
+};
 pub use envelope::{extract_apply_patch_files, MAX_APPLY_PATCH_FILES};
 pub use file_changed::{parse_file_changed, FileChangedPayload};
 pub use instructions_loaded::{parse_instructions_loaded, InstructionsLoadedPayload};
@@ -254,6 +256,7 @@ pub enum HookEvent {
 pub struct PolicyVerdict {
     pub key: String,
     pub rule: String,
+    pub reason: String,
     pub requires_key: String,
     pub block: bool,
     pub satisfied: bool,
@@ -399,8 +402,10 @@ pub fn evaluate_policy_verdicts(verdicts: &[PolicyVerdict], strict: bool) -> Enf
             denied.get_or_insert_with(|| PolicyDeny {
                 key: verdict.key.clone(),
                 reason: format!(
-                    "mati: policy {} blocked this action. Consult first: mem_get(\"{}\")",
-                    verdict.key, verdict.requires_key
+                    "mati: policy {} blocked this action. Consult first: mem_get(\"{}\"){}",
+                    verdict.key,
+                    verdict.requires_key,
+                    rule_text(&verdict.rule, &verdict.reason)
                 ),
                 origin: DenyOrigin::Policy,
             });
@@ -491,6 +496,18 @@ pub struct EnforcementResult {
 /// eventually reached a gated file was denied four times first, then built the
 /// filename from pieces (`"ke" + "ys.py"`). Nothing here is parsed, so that
 /// construction has nothing to defeat.
+/// A rule and its reason as lines under a deny. The deny is the one message an
+/// agent is sure to see, so it says what the gate protects even when the agent
+/// cannot run the lookup.
+fn rule_text(rule: &str, reason: &str) -> String {
+    let mut text = format!("\n\u{26a0} {rule}");
+    // `gotcha add` stores the rule as "<rule> because <reason>".
+    if !reason.is_empty() && !rule.contains(reason) {
+        text.push_str(&format!("\n  Why: {reason}"));
+    }
+    text
+}
+
 pub fn lockdown_result(owed_key: &str) -> EnforcementResult {
     let path = owed_key.strip_prefix("file:").unwrap_or(owed_key);
     EnforcementResult {
@@ -617,6 +634,7 @@ pub fn evaluate(input: &EnforcementInput) -> EnforcementResult {
     }
 
     let mut deny_signal = false;
+    let mut deny_rules = String::new();
     let gotcha_keys = json_string_array(file_record, "/payload/gotcha_keys");
 
     for gkey in &gotcha_keys {
@@ -639,6 +657,7 @@ pub fn evaluate(input: &EnforcementInput) -> EnforcementResult {
             deny_signal = true;
             if !rule.is_empty() {
                 context_lines.push(format!("\u{26a0} {rule}"));
+                deny_rules.push_str(&rule_text(&rule, &json_str(grec, "/payload/reason")));
             }
         }
     }
@@ -701,7 +720,7 @@ pub fn evaluate(input: &EnforcementInput) -> EnforcementResult {
                 reason: format!(
                     "[mati] Confirmed gotcha on {safe_path} — \
                      call mem_get(\"file:{safe_path}\") and read the record \
-                     before accessing this file.{staleness_note}"
+                     before accessing this file.{staleness_note}{deny_rules}"
                 ),
                 origin: DenyOrigin::Gotcha,
             },

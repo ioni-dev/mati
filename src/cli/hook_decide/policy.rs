@@ -188,6 +188,7 @@ pub(crate) fn policy_core_verdicts(
                 } else {
                     verdict.rule.clone()
                 },
+                reason: verdict.reason.clone(),
                 requires_key: verdict.requires_key.clone(),
                 block: matches!(verdict.mode, mati_core::store::PolicyMode::Block)
                     && !unfulfillable

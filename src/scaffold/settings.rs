@@ -43,7 +43,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/pre-read.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/pre-read.sh",
             "timeout": 4
           }
         ]
@@ -53,7 +53,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/pre-bash.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/pre-bash.sh",
             "timeout": 4
           }
         ]
@@ -63,7 +63,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/pre-edit.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/pre-edit.sh",
             "timeout": 4
           }
         ]
@@ -75,7 +75,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/post-read-compliance.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/post-read-compliance.sh",
             "async": true
           }
         ]
@@ -85,7 +85,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/post-edit.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/post-edit.sh",
             "async": true
           }
         ]
@@ -93,19 +93,19 @@ const SETTINGS_JSON: &str = r#"{
       {
         "matcher": "mcp__mati__mem_get",
         "hooks": [
-          { "type": "command", "command": ".claude/hooks/post-memget.sh" }
+          { "type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/post-memget.sh" }
         ]
       },
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": ".claude/hooks/post-bash.sh", "async": true }
+          { "type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/post-bash.sh", "async": true }
         ]
       },
       {
         "matcher": "Task|Agent",
         "hooks": [
-          { "type": "command", "command": ".claude/hooks/post-task.sh", "async": true }
+          { "type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/post-task.sh", "async": true }
         ]
       }
     ],
@@ -114,7 +114,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/pre-compact.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/pre-compact.sh",
             "timeout": 7
           }
         ]
@@ -125,7 +125,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/post-compact.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/post-compact.sh",
             "timeout": 5
           }
         ]
@@ -136,7 +136,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/session-end.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/session-end.sh",
             "timeout": 4
           }
         ]
@@ -147,7 +147,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/subagent-start.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/subagent-start.sh",
             "timeout": 5
           }
         ]
@@ -158,7 +158,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/subagent-stop.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/subagent-stop.sh",
             "timeout": 4
           }
         ]
@@ -169,7 +169,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/instructions-loaded.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/instructions-loaded.sh",
             "timeout": 4
           }
         ]
@@ -180,7 +180,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/session-start.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/session-start.sh",
             "timeout": 5
           }
         ]
@@ -191,7 +191,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/file-changed.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/file-changed.sh",
             "timeout": 4
           }
         ]
@@ -202,7 +202,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/stop.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/stop.sh",
             "async": true
           }
         ]
@@ -214,7 +214,7 @@ const SETTINGS_JSON: &str = r#"{
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/config-change.sh",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/config-change.sh",
             "timeout": 4
           }
         ]
@@ -407,7 +407,7 @@ fn merge_hooks_into_settings(path: &Path, mcp_tool_prototype: bool) -> Result<()
     // env when set — see `mati_server_json`.
     mati_settings["mcpServers"]["mati"] = mati_server_json();
 
-    let merged = if path.exists() {
+    let mut merged = if path.exists() {
         let existing_str = std::fs::read_to_string(path)?;
         let mut existing: Value = serde_json::from_str(&existing_str)
             .unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
@@ -429,10 +429,36 @@ fn merge_hooks_into_settings(path: &Path, mcp_tool_prototype: bool) -> Result<()
     } else {
         mati_settings
     };
+    allow_mem_get(&mut merged);
 
     let output = serde_json::to_string_pretty(&merged)?;
     write_if_changed(path, &output)?;
     Ok(())
+}
+
+/// A deny tells the agent to call `mem_get`. Unless that call is allowed, a
+/// headless session can neither consult nor proceed.
+const MEM_GET_PERMISSION: &str = "mcp__mati__mem_get";
+
+fn allow_mem_get(settings: &mut Value) {
+    let Value::Object(root) = settings else {
+        return;
+    };
+    let permissions = root
+        .entry("permissions")
+        .or_insert_with(|| serde_json::json!({}));
+    let Value::Object(permissions) = permissions else {
+        return;
+    };
+    let allow = permissions
+        .entry("allow")
+        .or_insert_with(|| serde_json::json!([]));
+    let Value::Array(allow) = allow else {
+        return;
+    };
+    if !allow.iter().any(|entry| entry == MEM_GET_PERMISSION) {
+        allow.push(Value::from(MEM_GET_PERMISSION));
+    }
 }
 
 fn merge_hooks(root: &mut serde_json::Map<String, Value>, mati_hooks: &Value) {
@@ -502,9 +528,11 @@ fn entry_hook_commands(entry: &Value) -> Vec<String> {
 }
 
 fn entry_contains_owned_command(entry: &Value, owned_commands: &[String]) -> bool {
-    entry_hook_commands(entry)
-        .iter()
-        .any(|command| owned_commands.iter().any(|owned| owned == command))
+    entry_hook_commands(entry).iter().any(|command| {
+        owned_commands
+            .iter()
+            .any(|owned| hook_script(owned) == hook_script(command))
+    })
 }
 
 /// Write `.mcp.json` to the project root with the mati MCP server registration.
@@ -550,6 +578,7 @@ fn write_mcp_json(path: &Path, _project_root: &Path) -> Result<()> {
 }
 
 use super::{make_executable, write_if_changed};
+use crate::hooks::decide::hook_script;
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
@@ -621,6 +650,89 @@ mod tests {
         assert_eq!(parsed["mcpServers"]["mati"]["command"], "mati");
     }
 
+    /// Claude Code runs hooks from the agent's current directory, which moves
+    /// with every `cd`. A bare relative command then names no file and the hook
+    /// fails open.
+    #[test]
+    fn every_hook_command_resolves_from_the_project_dir() {
+        let template = settings_template();
+        for entries in template["hooks"].as_object().unwrap().values() {
+            for hook in entries
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|e| e["hooks"].as_array().unwrap())
+            {
+                let command = hook["command"].as_str().unwrap();
+                assert!(
+                    command.starts_with("\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/"),
+                    "{command}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn reinstall_replaces_relative_commands_from_older_installs() {
+        let dir = TempDir::new().unwrap();
+        let claude_dir = dir.path().join(".claude");
+        std::fs::create_dir_all(&claude_dir).unwrap();
+        let old = r#"{"hooks": {"PreToolUse": [{"matcher": "Read|Glob|Grep", "hooks": [{"type": "command", "command": ".claude/hooks/pre-read.sh", "timeout": 4}]}]}}"#;
+        std::fs::write(claude_dir.join("settings.json"), old).unwrap();
+
+        install_hooks(dir.path()).unwrap();
+
+        let settings = std::fs::read_to_string(claude_dir.join("settings.json")).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&settings).unwrap();
+        let pre_read: Vec<&str> = parsed["hooks"]["PreToolUse"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|e| e["hooks"].as_array().unwrap())
+            .filter_map(|h| h["command"].as_str())
+            .filter(|c| c.ends_with(".claude/hooks/pre-read.sh"))
+            .collect();
+        assert_eq!(
+            pre_read,
+            ["\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/pre-read.sh"]
+        );
+    }
+
+    #[test]
+    fn allows_mem_get_once_beside_user_permissions() {
+        let dir = TempDir::new().unwrap();
+        let claude_dir = dir.path().join(".claude");
+        std::fs::create_dir_all(&claude_dir).unwrap();
+        let existing = r#"{"permissions": {"allow": ["npm test"], "deny": ["Bash(rm:*)"]}}"#;
+        std::fs::write(claude_dir.join("settings.json"), existing).unwrap();
+
+        install_hooks(dir.path()).unwrap();
+        install_hooks(dir.path()).unwrap();
+
+        let settings = std::fs::read_to_string(claude_dir.join("settings.json")).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&settings).unwrap();
+        assert_eq!(
+            parsed["permissions"]["allow"],
+            serde_json::json!(["npm test", "mcp__mati__mem_get"])
+        );
+        assert_eq!(parsed["permissions"]["deny"][0], "Bash(rm:*)");
+    }
+
+    #[test]
+    fn fresh_install_allows_mem_get() {
+        let dir = TempDir::new().unwrap();
+        std::fs::create_dir_all(dir.path().join(".claude")).unwrap();
+
+        install_hooks(dir.path()).unwrap();
+
+        let settings = std::fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&settings).unwrap();
+        assert_eq!(
+            parsed["permissions"]["allow"],
+            serde_json::json!(["mcp__mati__mem_get"])
+        );
+    }
+
     #[test]
     fn merges_mcp_servers_without_clobbering_existing_servers() {
         let dir = TempDir::new().unwrap();
@@ -688,11 +800,9 @@ mod tests {
         );
         assert!(
             pre_tool_use.iter().any(|entry| {
-                entry["hooks"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|hook| hook["command"] == ".claude/hooks/pre-read.sh")
+                entry["hooks"].as_array().into_iter().flatten().any(|hook| {
+                    hook["command"].as_str().map(hook_script) == Some(".claude/hooks/pre-read.sh")
+                })
             }),
             "mati pre-read hook should be present"
         );
@@ -880,7 +990,7 @@ mod tests {
             let hook = post
                 .iter()
                 .flat_map(|entry| entry["hooks"].as_array().unwrap())
-                .find(|hook| hook["command"] == command)
+                .find(|hook| hook["command"].as_str().map(hook_script) == Some(command))
                 .unwrap_or_else(|| panic!("{command} must stay registered on PostToolUse"));
             assert_eq!(hook["async"], true, "{command} must stay fire-and-forget");
             assert!(
@@ -902,7 +1012,10 @@ mod tests {
         // Shell pre-read is still first and unchanged.
         assert_eq!(pre[0]["matcher"], "Read|Glob|Grep");
         assert_eq!(pre[0]["hooks"][0]["type"], "command");
-        assert_eq!(pre[0]["hooks"][0]["command"], ".claude/hooks/pre-read.sh");
+        assert_eq!(
+            hook_script(pre[0]["hooks"][0]["command"].as_str().unwrap()),
+            ".claude/hooks/pre-read.sh"
+        );
 
         // Grounded against `mati hooks --claude --claude-mcp-tool`'s actual
         // written settings.json.

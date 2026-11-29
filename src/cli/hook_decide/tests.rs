@@ -15,6 +15,7 @@ fn schema_introspection_exempts_matching_strict_block() {
             content: mati_core::store::ContentOutcome::None,
             require_content: mati_core::store::ContentOutcome::None,
             rule: "Inspect production schema first.".into(),
+            reason: String::new(),
             requires_key: "schema:orders".into(),
             block: false,
             satisfied: false,
@@ -196,6 +197,7 @@ fn schema_introspection_exemption_preserves_satisfied_block() {
             content: mati_core::store::ContentOutcome::None,
             require_content: mati_core::store::ContentOutcome::None,
             rule: "Inspect production schema first.".into(),
+            reason: String::new(),
             requires_key: "schema:orders".into(),
             block: true,
             satisfied: true,
@@ -365,6 +367,39 @@ async fn subagent_receipt_stays_actor_scoped() {
             .await
             .unwrap()
     );
+}
+
+// ── anchor_to_cwd ───────────────────────────────────────────────────
+
+#[test]
+fn relative_path_after_cd_is_anchored_on_the_repo_root() {
+    let root = Path::new("/repo");
+    assert_eq!(
+        anchor_to_cwd("a.py", Path::new("/repo/src"), Some(root)),
+        "src/a.py"
+    );
+    assert_eq!(
+        decide::normalize_path(
+            &anchor_to_cwd("../README.md", Path::new("/repo/src"), Some(root)),
+            None
+        ),
+        "README.md"
+    );
+}
+
+#[test]
+fn anchor_to_cwd_leaves_root_absolute_and_outside_paths_alone() {
+    let root = Path::new("/repo");
+    assert_eq!(anchor_to_cwd("src/a.py", root, Some(root)), "src/a.py");
+    assert_eq!(
+        anchor_to_cwd("/etc/hosts", Path::new("/repo/src"), Some(root)),
+        "/etc/hosts"
+    );
+    assert_eq!(
+        anchor_to_cwd("a.py", Path::new("/elsewhere"), Some(root)),
+        "a.py"
+    );
+    assert_eq!(anchor_to_cwd("a.py", Path::new("/repo/src"), None), "a.py");
 }
 
 // ── extract_path ────────────────────────────────────────────────────
@@ -1140,6 +1175,7 @@ fn codex_db_client_policy_gates_cover_fileless_file_bearing_and_introspection() 
         content: mati_core::store::ContentOutcome::None,
         require_content: mati_core::store::ContentOutcome::None,
         rule: "Consult the schema first.".into(),
+        reason: String::new(),
         requires_key: "schema:orders".into(),
         block: true,
         satisfied: false,
