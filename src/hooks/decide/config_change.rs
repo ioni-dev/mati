@@ -37,10 +37,11 @@ impl ConfigViolation {
 /// The prefix `mati init` writes on hook commands. Claude Code runs hooks from
 /// the agent's current directory, so a bare `.claude/hooks/...` stops resolving
 /// after a `cd`; the fallback keeps the old behaviour when the variable is unset.
-pub const PROJECT_DIR_PREFIX: &str = "\"${CLAUDE_PROJECT_DIR:-.}\"/";
+const PROJECT_DIR_PREFIX: &str = "\"${CLAUDE_PROJECT_DIR:-.}\"/";
 
 /// The script a hook command runs. Installs from 0.2.0 and earlier wrote it
-/// without [`PROJECT_DIR_PREFIX`]; both spellings name the same hook.
+/// without the `"${CLAUDE_PROJECT_DIR:-.}"/` prefix; both spellings name the
+/// same hook.
 pub fn hook_script(command: &str) -> &str {
     command.strip_prefix(PROJECT_DIR_PREFIX).unwrap_or(command)
 }
