@@ -20,6 +20,7 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Gotcha and policy denies include the rule and its reason.
 - `mati explain` and `mati show --consult` record their consultation as `mem_get`, so it satisfies a policy that requires one.
 - A `mati protect` or `mati guard` decision is scored as developer-written instead of Suppressed.
+- Upgraded ed25519-dalek from 2.2 to 3.0, which moves curve25519-dalek from 4.1.3 to 5.1.0 and fixes RUSTSEC-2026-0620. Release binaries are built on stable and did not use the affected AVX-512 backend.
 
 ## [0.2.0] - 2026-11-27
 
