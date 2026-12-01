@@ -7,6 +7,8 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-30
+
 ### Upgrading
 - Run `mati hooks --claude` in each project. Installs from 0.2.0 and earlier stop enforcing after the agent runs `cd`. `mati check` reports them.
 
@@ -133,7 +135,8 @@ Initial foundation.
 - Layer 0 static analysis: parallel file walker, tree-sitter parser, git history mining, dependency parsing.
 - MCP stdio server and the CLI surface.
 
-[Unreleased]: https://github.com/ioni-dev/mati/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ioni-dev/mati/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/ioni-dev/mati/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ioni-dev/mati/compare/v0.1.6...v0.2.0
 [0.1.6]: https://github.com/ioni-dev/mati/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/ioni-dev/mati/compare/v0.1.3...v0.1.5
