@@ -171,7 +171,7 @@ pub(crate) fn decision_record(key: &str, glob: &str, reason: &str) -> Record {
             logical_clock: 1,
             wall_clock: now,
         },
-        quality: QualityScore::layer0_default(),
+        quality: QualityScore::developer_entry_default(),
         access_count: 0,
         last_accessed: 0,
         source: RecordSource::DeveloperManual,
@@ -183,7 +183,15 @@ pub(crate) fn decision_record(key: &str, glob: &str, reason: &str) -> Record {
 
 #[cfg(test)]
 mod tests {
-    use super::protect_glob;
+    use super::{decision_record, protect_glob};
+    use mati_core::store::QualityTier;
+
+    #[test]
+    fn decision_record_scores_as_developer_authored() {
+        let record = decision_record("decision:protect-kit", "kit/**", "Vendored; edit upstream.");
+        assert!(record.quality.value >= 0.4, "got {}", record.quality.value);
+        assert_ne!(record.quality.tier, QualityTier::Suppressed);
+    }
 
     #[test]
     fn plain_path_covers_node_and_subtree() {

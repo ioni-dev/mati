@@ -92,6 +92,22 @@ pub(crate) fn extract_path(input: &serde_json::Value, variant: HookVariant) -> O
     }
 }
 
+/// A relative path in a hook payload is relative to the hook's cwd, which
+/// follows the agent's `cd`. Prefix cwd's offset from the repo root. At the root,
+/// or when cwd is not under it, the path comes back unchanged.
+pub(crate) fn anchor_to_cwd(raw: &str, cwd: &Path, repo_root: Option<&Path>) -> String {
+    if Path::new(raw).is_absolute() {
+        return raw.to_string();
+    }
+    let offset = repo_root
+        .and_then(|root| cwd.strip_prefix(root).ok())
+        .and_then(Path::to_str);
+    match offset {
+        Some(offset) if !offset.is_empty() => format!("{offset}/{raw}"),
+        _ => raw.to_string(),
+    }
+}
+
 // ── Repo root ───────────────────────────────────────────────────────────────
 
 /// Discover the git repo root via git2. Returns `None` for bare repos or
@@ -207,7 +223,7 @@ pub(crate) fn canonical_rel_path(
     let canon_root = super::sandbox::canonicalize_lenient(repo_root)?;
 
     // Build the ABSOLUTE accessed path. A relative shell arg (`cat foo.rs`)
-    // resolves against the hook process cwd (the repo root under Claude/Codex).
+    // resolves against the hook process cwd, which follows the agent's `cd`.
     let raw = Path::new(raw_path);
     let abs_access = if raw.is_absolute() {
         raw.to_path_buf()

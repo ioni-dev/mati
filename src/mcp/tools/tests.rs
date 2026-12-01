@@ -2324,7 +2324,7 @@ fn hook_decision_body_denies_for_qualifying_confirmed_gotcha() {
         v["hookSpecificOutput"]["permissionDecisionReason"],
         "[mati] Confirmed gotcha on src/danger.rs — \
          call mem_get(\"file:src/danger.rs\") and read the record \
-         before accessing this file."
+         before accessing this file.\n\u{26a0} Never bypass the danger check"
     );
 }
 

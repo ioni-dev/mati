@@ -417,7 +417,22 @@ fn check_claude_config(cwd: &Path) -> CheckItem {
     // Check mcpServers.mati exists.
     let mcp_ok = json.get("mcpServers").and_then(|s| s.get("mati")).is_some();
 
-    if absent_hooks.is_empty() && mcp_ok {
+    // 0.2.0 and earlier wrote `.claude/hooks/...` bare. Claude Code runs hooks
+    // from the agent's cwd, so those stop firing after the agent runs `cd`.
+    let relative_hooks = json
+        .get("hooks")
+        .and_then(|h| h.as_object())
+        .into_iter()
+        .flat_map(|events| events.values())
+        .filter_map(|entries| entries.as_array())
+        .flatten()
+        .filter_map(|entry| entry.get("hooks").and_then(|h| h.as_array()))
+        .flatten()
+        .filter_map(|hook| hook.get("command").and_then(|c| c.as_str()))
+        .filter_map(|command| command.strip_prefix(".claude/hooks/"))
+        .any(|script| HOOK_SCRIPTS.iter().any(|(name, _)| *name == script));
+
+    if absent_hooks.is_empty() && mcp_ok && !relative_hooks {
         return CheckItem::pass(
             "claude config",
             Some(format!(
@@ -433,6 +448,9 @@ fn check_claude_config(cwd: &Path) -> CheckItem {
     }
     if !mcp_ok {
         problems.push("mcpServers.mati missing".to_string());
+    }
+    if relative_hooks {
+        problems.push("hook commands are repo-relative and stop firing after a `cd`".to_string());
     }
 
     CheckItem::fail(
@@ -745,6 +763,51 @@ mod tests {
             "expected PASS for valid settings.json: {:?}",
             item.status
         );
+    }
+
+    #[test]
+    fn check_flags_relative_hook_commands_from_older_installs() {
+        let dir = TempDir::new().unwrap();
+        let claude_dir = dir.path().join(".claude");
+        std::fs::create_dir_all(&claude_dir).unwrap();
+        let hooks: Vec<serde_json::Value> = HOOK_SCRIPTS
+            .iter()
+            .map(|(name, _)| {
+                serde_json::json!({"hooks": [{"type": "command", "command": format!(".claude/hooks/{name}")}]})
+            })
+            .collect();
+        let settings = serde_json::json!({
+            "hooks": { "PreToolUse": hooks },
+            "mcpServers": { "mati": { "command": "mati", "args": ["serve"] } }
+        });
+        std::fs::write(claude_dir.join("settings.json"), settings.to_string()).unwrap();
+
+        let item = check_claude_config(dir.path());
+        assert!(
+            item.is_fail(),
+            "relative commands must fail: {:?}",
+            item.status
+        );
+    }
+
+    #[test]
+    fn check_ignores_a_users_own_relative_hook() {
+        let dir = TempDir::new().unwrap();
+        std::fs::create_dir_all(dir.path().join(".claude")).unwrap();
+        mati_core::scaffold::settings::install_hooks(dir.path()).unwrap();
+        let path = dir.path().join(".claude/settings.json");
+        let mut settings: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        settings["hooks"]["Stop"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!(
+                {"hooks": [{"type": "command", "command": ".claude/hooks/my-own.sh"}]}
+            ));
+        std::fs::write(&path, settings.to_string()).unwrap();
+
+        let item = check_claude_config(dir.path());
+        assert!(!item.is_fail(), "{:?}", item.status);
     }
 
     #[test]

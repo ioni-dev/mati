@@ -2459,3 +2459,201 @@ fn file_gate_denies_a_governed_read_from_a_sibling_worktree() {
         "[file-gate] armed in main (A,B) and sibling (C); cross-worktree absolute read denies -- fixed"
     );
 }
+
+fn start_daemon(bin: &Path, repo: &Path, home: &Path) -> ChildGuard {
+    let daemon = Command::new(bin)
+        .args(["daemon", "start"])
+        .current_dir(repo)
+        .env("HOME", home)
+        .env("MATI_HOME", home)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn daemon");
+    let guard = ChildGuard(daemon);
+    assert!(
+        wait_for_daemon(bin, repo, home, Duration::from_secs(5)),
+        "daemon did not become reachable",
+    );
+    guard
+}
+
+fn permission_decision(stdout: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(stdout.trim())
+        .ok()?
+        .pointer("/hookSpecificOutput/permissionDecision")?
+        .as_str()
+        .map(str::to_string)
+}
+
+/// A protected path has no file record when it is gitignored, so `mati explain`
+/// cannot unlock it. The deny must say why the path is protected, and
+/// `mati show <decision> --consult` must lift it from a shell.
+#[test]
+#[ignore]
+fn protect_deny_names_the_reason_and_lifts_from_the_shell() {
+    let bin = mati_bin();
+    let (repo_dir, home_dir) = setup_repo();
+    let repo = repo_dir.path();
+    let home = home_dir.path();
+    std::fs::write(repo.join(".gitignore"), "kit/\n").expect("write .gitignore");
+    std::fs::create_dir_all(repo.join("kit")).expect("mkdir kit");
+    std::fs::write(repo.join("kit/vox.txt"), "vendored\n").expect("write kit file");
+
+    let r = run(&bin, repo, home, &["init", "--no-hooks"]);
+    assert_eq!(r.code, 0, "mati init failed:\n{}\n{}", r.stdout, r.stderr);
+    let r = run(
+        &bin,
+        repo,
+        home,
+        &[
+            "protect",
+            "kit",
+            "--reason",
+            "Vendored from upstream; edit it there.",
+            "--enable",
+        ],
+    );
+    assert_eq!(
+        r.code, 0,
+        "mati protect failed:\n{}\n{}",
+        r.stdout, r.stderr
+    );
+    let _daemon = start_daemon(&bin, repo, home);
+
+    let payload = serde_json::json!({
+        "tool_input": { "file_path": repo.join("kit/vox.txt").to_str().unwrap() }
+    })
+    .to_string();
+    let deny = run_with_stdin(
+        &bin,
+        repo,
+        home,
+        &["hook-decide", "claude-pre-edit"],
+        &payload,
+    );
+    assert_eq!(
+        permission_decision(&deny.stdout).as_deref(),
+        Some("deny"),
+        "{}",
+        deny.stdout
+    );
+    assert!(
+        deny.stdout
+            .contains("Vendored from upstream; edit it there."),
+        "the deny must carry the protect reason: {}",
+        deny.stdout,
+    );
+
+    let rm = run_with_stdin(
+        &bin,
+        &repo.join("kit"),
+        home,
+        &["hook-decide", "claude-pre-bash"],
+        r#"{"tool_input":{"command":"rm vox.txt"}}"#,
+    );
+    assert_eq!(
+        permission_decision(&rm.stdout).as_deref(),
+        Some("deny"),
+        "a delete from inside the protected directory must deny: {}",
+        rm.stdout,
+    );
+
+    let r = run(
+        &bin,
+        repo,
+        home,
+        &["show", "decision:protect-kit", "--consult"],
+    );
+    assert_eq!(
+        r.code, 0,
+        "mati show --consult failed:\n{}\n{}",
+        r.stdout, r.stderr
+    );
+
+    let after = run_with_stdin(
+        &bin,
+        repo,
+        home,
+        &["hook-decide", "claude-pre-edit"],
+        &payload,
+    );
+    assert_ne!(
+        permission_decision(&after.stdout).as_deref(),
+        Some("deny"),
+        "a shell consult must lift the protect deny: {}",
+        after.stdout,
+    );
+}
+
+/// Claude Code runs hooks from the agent's cwd, which moves with `cd`. A
+/// relative path in a command from a subdirectory must still find the record.
+#[test]
+#[ignore]
+fn gotcha_gate_fires_from_a_subdirectory() {
+    let bin = mati_bin();
+    let (repo_dir, home_dir) = setup_repo();
+    let repo = repo_dir.path();
+    let home = home_dir.path();
+
+    let r = run(&bin, repo, home, &["init", "--no-hooks"]);
+    assert_eq!(r.code, 0, "mati init failed:\n{}\n{}", r.stdout, r.stderr);
+    let r = run(
+        &bin,
+        repo,
+        home,
+        &[
+            "gotcha",
+            "add",
+            "src/test.rs",
+            "-r",
+            "Never bypass auth token validation",
+            "-m",
+            "Skipping validation allows unauthorized access",
+        ],
+    );
+    assert_eq!(
+        r.code, 0,
+        "mati gotcha add failed:\n{}\n{}",
+        r.stdout, r.stderr
+    );
+    let _daemon = start_daemon(&bin, repo, home);
+
+    let deny = run_with_stdin(
+        &bin,
+        &repo.join("src"),
+        home,
+        &["hook-decide", "claude-pre-bash"],
+        r#"{"tool_input":{"command":"cat test.rs"}}"#,
+    );
+    assert_eq!(
+        permission_decision(&deny.stdout).as_deref(),
+        Some("deny"),
+        "{}",
+        deny.stdout
+    );
+    assert!(
+        deny.stdout.contains("src/test.rs")
+            && deny.stdout.contains("Never bypass auth token validation"),
+        "the deny must name the repo-relative path and the rule: {}",
+        deny.stdout,
+    );
+
+    // Only the first path gets the symlink fallback. The second one is gated
+    // by its anchored key alone; 0.2.0 missed it from a subdirectory.
+    std::fs::write(repo.join("src/other.rs"), "fn other() {}\n").expect("write other.rs");
+    let second = run_with_stdin(
+        &bin,
+        &repo.join("src"),
+        home,
+        &["hook-decide", "claude-pre-bash"],
+        r#"{"tool_input":{"command":"cat other.rs test.rs"}}"#,
+    );
+    assert_eq!(
+        permission_decision(&second.stdout).as_deref(),
+        Some("deny"),
+        "a gated second file read from a subdirectory must deny: {}",
+        second.stdout,
+    );
+}
