@@ -7,6 +7,23 @@ the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-30
+
+### Upgrading
+- Run `mati hooks --claude` in each project. Installs from 0.2.0 and earlier stop enforcing after the agent runs `cd`. `mati check` reports them.
+
+### Added
+- `mati show <key> --consult` records a consultation from the shell. It unlocks a `mati protect` path, which `mati explain` cannot do when the path has no file record.
+- `init --claude` adds `mcp__mati__mem_get` to `permissions.allow`, so a headless session can run the lookup a deny asks for.
+
+### Fixed
+- Claude Code hooks stopped firing after the agent ran `cd`, because the hook commands were relative paths. They now start with `"${CLAUDE_PROJECT_DIR:-.}"`.
+- A relative path in a shell command run from a subdirectory, such as the second file in `cat other.rs a.rs`, is resolved from that directory.
+- Gotcha and policy denies include the rule and its reason.
+- `mati explain` and `mati show --consult` record their consultation as `mem_get`, so it satisfies a policy that requires one.
+- A `mati protect` or `mati guard` decision is scored as developer-written instead of Suppressed.
+- Upgraded ed25519-dalek from 2.2 to 3.0, which moves curve25519-dalek from 4.1.3 to 5.1.0 and fixes RUSTSEC-2026-0620. Release binaries are built on stable and did not use the affected AVX-512 backend.
+
 ## [0.2.0] - 2026-11-27
 
 ### Upgrading
@@ -118,7 +135,8 @@ Initial foundation.
 - Layer 0 static analysis: parallel file walker, tree-sitter parser, git history mining, dependency parsing.
 - MCP stdio server and the CLI surface.
 
-[Unreleased]: https://github.com/ioni-dev/mati/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ioni-dev/mati/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/ioni-dev/mati/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ioni-dev/mati/compare/v0.1.6...v0.2.0
 [0.1.6]: https://github.com/ioni-dev/mati/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/ioni-dev/mati/compare/v0.1.3...v0.1.5

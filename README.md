@@ -226,7 +226,7 @@ The same operations from your shell:
 | `mem_set` write `policy:*`     | `mati policy add`                         |
 | `mem_set` write `decision:*`   | No CLI command; agent only                |
 | `mem_get file:<path>`          | `mati explain <path>`. Like `mem_get`, it records a consultation and lifts the deny |
-| `mem_get <key>`                | `mati show <key>`. Read-only: it does not record a consultation |
+| `mem_get <key>`                | `mati show <key>`. Read-only. With `--consult` it records a consultation, which also unlocks a `mati protect` path |
 | `mem_query`                    | `mati search <query>`, `mati ls <category>` |
 | `mem_bootstrap`                | No CLI command                            |
 

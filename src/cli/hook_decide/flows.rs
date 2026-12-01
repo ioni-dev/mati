@@ -990,7 +990,10 @@ pub(crate) async fn run_apply_patch(input: &serde_json::Value) -> Result<()> {
     let mut denied: Vec<(String, String, decide::DenyOrigin)> = Vec::new();
     let mut events: Vec<HookEvent> = Vec::new();
     for raw in &raw_paths {
-        let rel_path = decide::normalize_path(raw, repo_root_str);
+        let rel_path = decide::normalize_path(
+            &anchor_to_cwd(raw, &cwd, repo_root.as_deref()),
+            repo_root_str,
+        );
         let file_key = format!("file:{rel_path}");
         let eval_data = match daemon_result(
             &mati_root,

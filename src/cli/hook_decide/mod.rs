@@ -41,7 +41,7 @@ pub(super) use flows::{
     run_seal_guard, run_seal_sweep,
 };
 pub(super) use path::{
-    adopt_canonical, canonical_rel_path, cross_worktree_rel_key, discover_repo_root,
+    adopt_canonical, anchor_to_cwd, canonical_rel_path, cross_worktree_rel_key, discover_repo_root,
     discover_repo_root_for, extract_path, file_exists_for_deleted_signal, resolve_access_path,
 };
 pub(super) use policy::{

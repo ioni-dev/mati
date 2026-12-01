@@ -507,6 +507,22 @@ impl StoreProxy {
 
     /// Record a consultation receipt for a key.
     pub async fn log_hit(&self, key: &str) -> Result<()> {
+        self.record_hit(key, None).await
+    }
+
+    /// Record that the caller was shown `key`'s record. The receipt carries
+    /// `MemGet`, so it satisfies a policy whose `requires.via` accepts it —
+    /// which is how a shell session unlocks a `mati protect` path.
+    pub async fn consult(&self, key: &str) -> Result<()> {
+        self.record_hit(key, Some(mati_core::store::ReceiptSource::MemGet))
+            .await
+    }
+
+    async fn record_hit(
+        &self,
+        key: &str,
+        source: Option<mati_core::store::ReceiptSource>,
+    ) -> Result<()> {
         // Scope the receipt to the caller's worktree so it satisfies the
         // worktree-scoped file gate, which derives the same tag from its cwd.
         // No agent_id at the CLI layer — this is a main-thread consultation.
@@ -515,7 +531,7 @@ impl StoreProxy {
             .and_then(|cwd| mati_core::store::session::worktree_scope_tag(&cwd));
         match &self.inner {
             ProxyInner::Direct(store) => {
-                mati_core::store::session::log_hit(store, key, scope.as_deref()).await
+                mati_core::store::session::log_hit(store, key, scope.as_deref(), source).await
             }
             ProxyInner::Socket { root } => {
                 let cmd = mati_core::mcp::protocol::Command::ConsultationHit(
@@ -526,9 +542,7 @@ impl StoreProxy {
                         session_id: None,
                         agent_id: None,
                         decision_basis_hash: None,
-                        // Mirrors the Direct arm above, which also records no
-                        // source. See ConsultationReceipt::source.
-                        source: None,
+                        source,
                     },
                 );
                 match daemon_v2(root, cmd).await {

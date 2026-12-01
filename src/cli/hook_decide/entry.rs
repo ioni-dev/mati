@@ -264,15 +264,17 @@ async fn run_inner(args: HookDecideArgs) -> Result<()> {
     let worktree = mati_core::store::session::worktree_scope_tag_for(&repo_ident);
     let actor_scope =
         mati_core::store::session::combined_actor_scope(worktree.as_deref(), agent_id);
-    // Platform limitation: bare relative paths in shell commands (e.g. `cat foo.rs`)
-    // resolve against the hook process cwd, which is the repo root when set by
-    // Claude Code / Codex. If the platform changes cwd semantics, relative paths
-    // may need a tool_input.workdir field to resolve correctly.
+    // Bare relative paths in shell commands (`cat foo.rs`) resolve against the
+    // hook process cwd. Claude Code moves that cwd with the agent's `cd`, so
+    // `anchor_to_cwd` re-roots them before the lookup.
     //
     // `rel_path` is the LEXICAL key — the primary gate. When it finds no
     // gotcha, the canonical-key fallback below (WI-20) re-evaluates the
     // symlink's real target so the gate still fires.
-    let mut rel_path = decide::normalize_path(&raw_path, repo_root_str);
+    let mut rel_path = decide::normalize_path(
+        &anchor_to_cwd(&raw_path, &cwd, repo_root.as_deref()),
+        repo_root_str,
+    );
 
     // Cross-worktree read (ARCH 10.1a): an absolute path into a sibling worktree
     // of the same repo stays absolute against cwd's root and matches no key, so
@@ -463,7 +465,10 @@ async fn run_inner(args: HookDecideArgs) -> Result<()> {
                     .into_iter()
                     .take(decide::MAX_APPLY_PATCH_FILES)
                 {
-                    let extra_rel = decide::normalize_path(&extra_raw, repo_root_str);
+                    let extra_rel = decide::normalize_path(
+                        &anchor_to_cwd(&extra_raw, &cwd, repo_root.as_deref()),
+                        repo_root_str,
+                    );
                     if extra_rel == rel_path {
                         continue; // primary already evaluated above
                     }

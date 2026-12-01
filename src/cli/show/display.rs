@@ -5,6 +5,10 @@ use clap::Args;
 pub struct ShowArgs {
     /// Record key (e.g., "file:src/main.rs", "gotcha:inference-async")
     pub key: String,
+    /// Also record that you read it, as `mem_get` does. Lifts a deny that
+    /// asks for this key, including a `mati protect` decision.
+    #[arg(long)]
+    pub consult: bool,
 }
 
 #[derive(Args)]
@@ -123,6 +127,9 @@ pub async fn run_show(args: ShowArgs) -> Result<()> {
 
     let use_color = std::io::stdout().is_terminal();
     print_record(&record, use_color);
+    if args.consult {
+        store.consult(&args.key).await?;
+    }
     Ok(())
 }
 
